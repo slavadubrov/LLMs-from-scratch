@@ -1,0 +1,11 @@
+[project]
+name = "llms-from-scratch"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["torch>=2.0.1", "tiktoken>=0.5.1", "matplotlib>=3.7", "tqdm", "numpy", "pandas", "psutil", "jupyterlab"]
+
+[dependency-groups]
+dev = ["ruff", "pyrefly", "skylos", "pytest"]
+
+[tool.uv]
+exclude-newer = "7 days"

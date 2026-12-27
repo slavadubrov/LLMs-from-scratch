@@ -1,5 +1,14 @@
 # Build a Large Language Model (From Scratch)
 
+![Learn how a language model generates text. Token IDs, transformer, generation.](docs/workflow.svg)
+
+With [uv](https://docs.astral.sh/uv/) and Make, run these commands from the repository root. Python 3.14 is the default. The local check covers the Python examples. Some notebooks need additional packages and model files.
+
+```sh
+make setup
+make test
+```
+
 This repository contains the code for developing, pretraining, and finetuning a GPT-like LLM and is the official code repository for the book [Build a Large Language Model (From Scratch)](https://amzn.to/4fqvn0D).
 
 <br>

@@ -4,11 +4,12 @@
 # Code: https://github.com/rasbt/LLMs-from-scratch
 
 import pandas as pd
+
+# from sklearn.metrics import balanced_accuracy_score
+from sklearn.dummy import DummyClassifier
 from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
-# from sklearn.metrics import balanced_accuracy_score
-from sklearn.dummy import DummyClassifier
 
 
 def load_dataframes():
@@ -36,9 +37,9 @@ def eval(model, X_train, y_train, X_val, y_val, X_test, y_test):
     # balanced_accuracy_test = balanced_accuracy_score(y_test, y_pred_test)
 
     # Printing the results
-    print(f"Training Accuracy: {accuracy_train*100:.2f}%")
-    print(f"Validation Accuracy: {accuracy_val*100:.2f}%")
-    print(f"Test Accuracy: {accuracy_test*100:.2f}%")
+    print(f"Training Accuracy: {accuracy_train * 100:.2f}%")
+    print(f"Validation Accuracy: {accuracy_val * 100:.2f}%")
+    print(f"Test Accuracy: {accuracy_test * 100:.2f}%")
 
     # print(f"\nTraining Balanced Accuracy: {balanced_accuracy_train*100:.2f}%")
     # print(f"Validation Balanced Accuracy: {balanced_accuracy_val*100:.2f}%")
