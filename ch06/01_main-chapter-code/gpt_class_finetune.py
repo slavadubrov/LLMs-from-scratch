@@ -57,7 +57,7 @@ def download_and_unzip_spam_data(
 
     # Unzipping the file
     with zipfile.ZipFile(zip_path, "r") as zip_ref:
-        zip_ref.extractall(extracted_path)
+        zip_ref.extract("SMSSpamCollection", extracted_path)
 
     # Add .tsv file extension
     original_file_path = Path(extracted_path) / "SMSSpamCollection"

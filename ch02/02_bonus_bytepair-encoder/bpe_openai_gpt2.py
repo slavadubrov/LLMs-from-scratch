@@ -166,12 +166,16 @@ def download_vocab():
     subdir = subdir.replace("\\", "/")  # needed for Windows
 
     for filename in ["encoder.json", "vocab.bpe"]:
-        r = requests.get(
-            "https://openaipublic.blob.core.windows.net/gpt-2/models/117M/" + filename,
-            stream=True,
-        )
-
-        with open(os.path.join(subdir, filename), "wb") as f:
+        with (
+            requests.get(
+                "https://openaipublic.blob.core.windows.net/gpt-2/models/117M/"
+                + filename,
+                stream=True,
+                timeout=60,
+            ) as r,
+            open(os.path.join(subdir, filename), "wb") as f,
+        ):
+            r.raise_for_status()
             file_size = int(r.headers["content-length"])
             chunk_size = 1000
             with tqdm(
@@ -180,4 +184,4 @@ def download_vocab():
                 # 1k for chunk_size, since Ethernet packet size is around 1500 bytes
                 for chunk in r.iter_content(chunk_size=chunk_size):
                     f.write(chunk)
-                    pbar.update(chunk_size)
+                    pbar.update(len(chunk))

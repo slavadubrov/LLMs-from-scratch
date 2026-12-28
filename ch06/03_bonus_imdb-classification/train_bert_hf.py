@@ -239,7 +239,9 @@ if __name__ == "__main__":
     torch.manual_seed(123)
     if args.model == "distilbert":
         model = AutoModelForSequenceClassification.from_pretrained(
-            "distilbert-base-uncased", num_labels=2
+            "distilbert/distilbert-base-uncased",
+            revision="12040accade4e8a0f71eabdb258fecc2e7e948be",
+            num_labels=2,
         )
         model.out_head = torch.nn.Linear(in_features=768, out_features=2)
         for param in model.parameters():
@@ -258,11 +260,16 @@ if __name__ == "__main__":
         else:
             raise ValueError("Invalid --trainable_layers argument.")
 
-        tokenizer = AutoTokenizer.from_pretrained("distilbert-base-uncased")
+        tokenizer = AutoTokenizer.from_pretrained(
+            "distilbert/distilbert-base-uncased",
+            revision="12040accade4e8a0f71eabdb258fecc2e7e948be",
+        )
 
     elif args.model == "bert":
         model = AutoModelForSequenceClassification.from_pretrained(
-            "bert-base-uncased", num_labels=2
+            "google-bert/bert-base-uncased",
+            revision="86b5e0934494bd15c9632b12f734a8a67f723594",
+            num_labels=2,
         )
         model.classifier = torch.nn.Linear(in_features=768, out_features=2)
         for param in model.parameters():
@@ -283,10 +290,15 @@ if __name__ == "__main__":
         else:
             raise ValueError("Invalid --trainable_layers argument.")
 
-        tokenizer = AutoTokenizer.from_pretrained("bert-base-uncased")
+        tokenizer = AutoTokenizer.from_pretrained(
+            "google-bert/bert-base-uncased",
+            revision="86b5e0934494bd15c9632b12f734a8a67f723594",
+        )
     elif args.model == "roberta":
         model = AutoModelForSequenceClassification.from_pretrained(
-            "FacebookAI/roberta-large", num_labels=2
+            "FacebookAI/roberta-large",
+            revision="722cf37b1afa9454edce342e7895e588b6ff1d59",
+            num_labels=2,
         )
         model.classifier.out_proj = torch.nn.Linear(in_features=1024, out_features=2)
         for param in model.parameters():
@@ -305,7 +317,10 @@ if __name__ == "__main__":
         else:
             raise ValueError("Invalid --trainable_layers argument.")
 
-        tokenizer = AutoTokenizer.from_pretrained("FacebookAI/roberta-large")
+        tokenizer = AutoTokenizer.from_pretrained(
+            "FacebookAI/roberta-large",
+            revision="722cf37b1afa9454edce342e7895e588b6ff1d59",
+        )
     else:
         raise ValueError("Selected --model {args.model} not supported.")
 

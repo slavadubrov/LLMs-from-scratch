@@ -6,6 +6,7 @@
 # File for internal use (unit tests)
 
 import http.client
+from contextlib import closing
 from urllib.parse import urlparse
 
 import pytest
@@ -45,16 +46,17 @@ def test_main(gpt_config, other_settings):
 
 def check_file_size(url, expected_size):
     parsed_url = urlparse(url)
-    if parsed_url.scheme == "https":
-        conn = http.client.HTTPSConnection(parsed_url.netloc)
-    else:
-        conn = http.client.HTTPConnection(parsed_url.netloc)
-
-    conn.request("HEAD", parsed_url.path)
-    response = conn.getresponse()
-    if response.status != 200:
-        return False, f"{url} not accessible"
-    size = response.getheader("Content-Length")
+    connection = (
+        http.client.HTTPSConnection
+        if parsed_url.scheme == "https"
+        else http.client.HTTPConnection
+    )
+    with closing(connection(parsed_url.netloc, timeout=60)) as conn:
+        conn.request("HEAD", parsed_url.path)
+        with conn.getresponse() as response:
+            if response.status != 200:
+                return False, f"{url} not accessible"
+            size = response.getheader("Content-Length")
     if size is None:
         return False, "Content-Length header is missing"
     size = int(size)

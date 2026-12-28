@@ -36,7 +36,7 @@ def download_and_extract_dataset(dataset_url, target_file, directory):
         urllib.request.urlretrieve(dataset_url, target_file, reporthook)
         print("\nExtracting dataset ...")
         with tarfile.open(target_file, "r:gz") as tar:
-            tar.extractall()
+            tar.extractall(filter="data")
     else:
         print(f"Directory `{directory}` already exists. Skipping download.")
 

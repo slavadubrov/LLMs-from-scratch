@@ -393,12 +393,15 @@ def download_and_unzip_spam_data(url, zip_path, extracted_path, data_file_path):
         return
 
     # Downloading the file
-    with urllib.request.urlopen(url) as response, open(zip_path, "wb") as out_file:
+    with (
+        urllib.request.urlopen(url, timeout=60) as response,
+        open(zip_path, "wb") as out_file,
+    ):
         out_file.write(response.read())
 
     # Unzipping the file
     with zipfile.ZipFile(zip_path, "r") as zip_ref:
-        zip_ref.extractall(extracted_path)
+        zip_ref.extract("SMSSpamCollection", extracted_path)
 
     # Add .tsv file extension
     original_file_path = Path(extracted_path) / "SMSSpamCollection"

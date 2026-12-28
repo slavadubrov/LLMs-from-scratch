@@ -33,7 +33,7 @@ def query_model(prompt, model="llama3", url="http://localhost:11434/api/chat"):
 
     # Send the request and capture the response
     response_data = ""
-    with urllib.request.urlopen(request) as response:
+    with urllib.request.urlopen(request, timeout=120) as response:
         # Read and decode the response
         while True:
             line = response.readline().decode("utf-8")

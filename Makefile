@@ -12,7 +12,7 @@ lint:
 	uv run --locked ruff format --check .
 
 types:
-	uv run --locked pyrefly check --enable-fallback-search-path
+	uv run --locked --extra examples pyrefly check --enable-fallback-search-path
 
 scan:
 	SKYLOS_NO_TELEMETRY=1 uv run --locked skylos . -a --gate --no-upload --no-clipboard --format concise

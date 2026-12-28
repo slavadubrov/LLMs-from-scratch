@@ -5,13 +5,15 @@
 
 # File for internal use (unit tests)
 
-import os
-import sys
-import types
+import ast
+from pathlib import Path
 
+import llama2_components
+import llama3_rope
 import nbformat
 import pytest
 import torch
+from transformers import LlamaConfig
 from transformers.models.llama.modeling_llama import (
     LlamaRotaryEmbedding,
     apply_rotary_pos_emb,
@@ -92,50 +94,25 @@ def litgpt_apply_rope(
 
 @pytest.fixture(scope="module")
 def notebook():
-    def import_definitions_from_notebook(notebooks):
-        imported_modules = {}
-
-        for fullname, names in notebooks.items():
-            # Get the directory of the current test file
-            current_dir = os.path.dirname(__file__)
-            path = os.path.join(current_dir, "..", fullname + ".ipynb")
-            path = os.path.normpath(path)
-
-            # Load the notebook
-            if not os.path.exists(path):
-                raise FileNotFoundError(f"Notebook file not found at: {path}")
-
-            with open(path, "r", encoding="utf-8") as f:
-                nb = nbformat.read(f, as_version=4)
-
-            # Create a module to store the imported functions and classes
-            mod = types.ModuleType(fullname)
-            sys.modules[fullname] = mod
-
-            # Go through the notebook cells and only execute function or class definitions
-            for cell in nb.cells:
-                if cell.cell_type == "code":
-                    cell_code = cell.source
-                    for name in names:
-                        # Check for function or class definitions
-                        if f"def {name}" in cell_code or f"class {name}" in cell_code:
-                            exec(cell_code, mod.__dict__)
-
-            imported_modules[fullname] = mod
-
-        return imported_modules
-
-    notebooks = {
-        "converting-gpt-to-llama2": [
-            "SiLU",
-            "RMSNorm",
-            "precompute_rope_params",
-            "compute_rope",
-        ],
-        "converting-llama2-to-llama3": ["precompute_rope_params"],
+    # Verify the lesson still matches the imported definitions without running its cells.
+    modules = {
+        "converting-gpt-to-llama2": llama2_components,
+        "converting-llama2-to-llama3": llama3_rope,
     }
-
-    return import_definitions_from_notebook(notebooks)
+    for name, module in modules.items():
+        path = Path(__file__).parents[1] / f"{name}.ipynb"
+        cells = nbformat.read(path, as_version=4).cells
+        definitions = {
+            node.name: ast.dump(node)
+            for cell in cells
+            if cell.cell_type == "code"
+            for node in ast.parse(cell.source).body
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef))
+        }
+        for node in ast.parse(Path(module.__file__).read_text()).body:
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
+                assert definitions[node.name] == ast.dump(node)
+    return modules
 
 
 @pytest.fixture(autouse=True)
@@ -168,7 +145,12 @@ def test_rope_llama2(notebook):
 
     # Generate reference RoPE via HF
     rot_emb = LlamaRotaryEmbedding(
-        dim=head_dim, max_position_embeddings=context_len, base=10_000
+        config=LlamaConfig(
+            hidden_size=head_dim * num_heads,
+            num_attention_heads=num_heads,
+            max_position_embeddings=context_len,
+            rope_theta=10_000,
+        )
     )
     position_ids = torch.arange(context_len, dtype=torch.long).unsqueeze(0)
     ref_cos, ref_sin = rot_emb(queries, position_ids)
@@ -221,7 +203,12 @@ def test_rope_llama3(notebook):
 
     # Generate reference RoPE via HF
     rot_emb = LlamaRotaryEmbedding(
-        dim=head_dim, max_position_embeddings=context_len, base=theta_base
+        config=LlamaConfig(
+            hidden_size=head_dim * num_heads,
+            num_attention_heads=num_heads,
+            max_position_embeddings=context_len,
+            rope_theta=theta_base,
+        )
     )
 
     position_ids = torch.arange(context_len, dtype=torch.long).unsqueeze(0)
@@ -293,17 +280,13 @@ def test_rope_llama3_12(notebook):
         "rope_type": "llama3",
     }
 
-    class RoPEConfig:
-        rope_type = "llama3"
-        rope_scaling = hf_rope_params
-        factor = 1.0
-        dim: int = head_dim
-        rope_theta = 500_000
-        max_position_embeddings: int = 8192
-        hidden_size = head_dim * num_heads
-        num_attention_heads = num_heads
-
-    config = RoPEConfig()
+    config = LlamaConfig(
+        hidden_size=head_dim * num_heads,
+        num_attention_heads=num_heads,
+        max_position_embeddings=context_len,
+        rope_theta=rope_theta,
+        rope_scaling=hf_rope_params,
+    )
 
     rot_emb = LlamaRotaryEmbedding(config=config)
     position_ids = torch.arange(context_len, dtype=torch.long).unsqueeze(0)

@@ -10,14 +10,15 @@ Script that processes the Project Gutenberg files into fewer larger files.
 import argparse
 import os
 import re
+from importlib import import_module
+from pathlib import Path
 
-from gutenberg.src.cleanup import strip_headers
 from tqdm import tqdm
 
 
 def is_english(text, threshold=0.9):
     ascii_chars = sum(1 for c in text if ord(c) < 128)
-    return ascii_chars / len(text) > threshold
+    return bool(text) and ascii_chars / len(text) > threshold
 
 
 def combine_files(
@@ -27,6 +28,12 @@ def combine_files(
     separator="<|endoftext|>",
     fallback_encoding="latin1",
 ):
+    # The book uses a separate pgcorpus checkout alongside this script.
+    if not Path(__file__).with_name("gutenberg").joinpath("src/cleanup.py").is_file():
+        raise FileNotFoundError(
+            "Clone pgcorpus/gutenberg alongside prepare_dataset.py as shown in README.md."
+        )
+    strip_headers = import_module("gutenberg.src.cleanup").strip_headers
     if not os.path.exists(target_dir):
         os.makedirs(target_dir)
 
