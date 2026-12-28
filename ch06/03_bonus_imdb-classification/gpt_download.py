@@ -4,11 +4,12 @@
 # Code: https://github.com/rasbt/LLMs-from-scratch
 
 
-import os
-import urllib.request
-
 # import requests
 import json
+import os
+import urllib.request
+from tempfile import TemporaryDirectory
+
 import numpy as np
 import tensorflow as tf
 from tqdm import tqdm
@@ -24,9 +25,13 @@ def download_and_load_gpt2(model_size, models_dir):
     model_dir = os.path.join(models_dir, model_size)
     base_url = "https://openaipublic.blob.core.windows.net/gpt-2/models"
     filenames = [
-        "checkpoint", "encoder.json", "hparams.json",
-        "model.ckpt.data-00000-of-00001", "model.ckpt.index",
-        "model.ckpt.meta", "vocab.bpe"
+        "checkpoint",
+        "encoder.json",
+        "hparams.json",
+        "model.ckpt.data-00000-of-00001",
+        "model.ckpt.index",
+        "model.ckpt.meta",
+        "vocab.bpe",
     ]
 
     # Download files
@@ -38,7 +43,8 @@ def download_and_load_gpt2(model_size, models_dir):
 
     # Load settings and params
     tf_ckpt_path = tf.train.latest_checkpoint(model_dir)
-    settings = json.load(open(os.path.join(model_dir, "hparams.json")))
+    with open(os.path.join(model_dir, "hparams.json")) as config:
+        settings = json.load(config)
     params = load_gpt2_params_from_tf_ckpt(tf_ckpt_path, settings)
 
     return settings, params
@@ -48,14 +54,14 @@ def download_file(url, destination):
     # Send a GET request to download the file
 
     try:
-        with urllib.request.urlopen(url) as response:
+        with urllib.request.urlopen(url, timeout=60) as response:
             # Get the total file size from headers, defaulting to 0 if not present
             file_size = int(response.headers.get("Content-Length", 0))
 
             # Check if file exists and has the same size
             if os.path.exists(destination):
                 file_size_local = os.path.getsize(destination)
-                if file_size == file_size_local:
+                if file_size and file_size == file_size_local:
                     print(f"File already exists and is up-to-date: {destination}")
                     return
 
@@ -63,23 +69,36 @@ def download_file(url, destination):
             block_size = 1024  # 1 Kilobyte
 
             # Initialize the progress bar with total file size
-            progress_bar_description = os.path.basename(url)  # Extract filename from URL
-            with tqdm(total=file_size, unit="iB", unit_scale=True, desc=progress_bar_description) as progress_bar:
-                # Open the destination file in binary write mode
-                with open(destination, "wb") as file:
-                    # Read the file in chunks and write to destination
-                    while True:
-                        chunk = response.read(block_size)
-                        if not chunk:
-                            break
+            progress_bar_description = os.path.basename(
+                url
+            )  # Extract filename from URL
+            with (
+                tqdm(
+                    total=file_size,
+                    unit="iB",
+                    unit_scale=True,
+                    desc=progress_bar_description,
+                ) as progress_bar,
+                TemporaryDirectory(
+                    dir=os.path.dirname(os.path.abspath(destination))
+                ) as staging,
+            ):
+                pending = os.path.join(staging, "download")
+                with open(pending, "wb") as file:
+                    while chunk := response.read(block_size):
                         file.write(chunk)
-                        progress_bar.update(len(chunk))  # Update progress bar
+                        progress_bar.update(len(chunk))
+                    if not file.tell() or (file_size and file.tell() != file_size):
+                        raise OSError("Incomplete download")
+                os.replace(pending, destination)
     except urllib.error.HTTPError:
         s = (
             f"The specified URL ({url}) is incorrect, the internet connection cannot be established,"
             "\nor the requested file is temporarily unavailable.\nPlease visit the following website"
-            " for help: https://github.com/rasbt/LLMs-from-scratch/discussions/273")
+            " for help: https://github.com/rasbt/LLMs-from-scratch/discussions/273"
+        )
         print(s)
+        raise
 
 
 # Alternative way using `requests`

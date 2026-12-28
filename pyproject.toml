@@ -1,0 +1,25 @@
+[project]
+name = "llms-from-scratch"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["torch>=2.0.1", "tiktoken>=0.5.1", "matplotlib>=3.7", "tqdm", "numpy", "pandas", "psutil", "jupyterlab", "pillow"]
+
+[project.optional-dependencies]
+checkpoints = ["tensorflow>=2.20; python_version < '3.14'"]
+examples = [
+    "huggingface-hub", "transformers", "openai", "safetensors", "scipy",
+    "scikit-learn", "ipywidgets", "blobfile", "thop", "sentencepiece", "chainlit",
+]
+
+[dependency-groups]
+dev = ["ruff", "pyrefly", "skylos", "pytest"]
+
+[tool.uv]
+exclude-newer = "7 days"
+
+
+[tool.uv.sources]
+pillow = { git = "https://github.com/python-pillow/Pillow.git", rev = "f1d7ae17507a9131ee5f7599dd045a6ef4d40e08" }
+
+[tool.pytest.ini_options]
+pythonpath = ["ch05/07_gpt_to_llama"]

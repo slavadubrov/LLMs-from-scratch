@@ -5,23 +5,24 @@
 
 # This is a summary file containing the main takeaways from chapter 6.
 
+import os
+import time
 import urllib.request
 import zipfile
-import os
 from pathlib import Path
-import time
 
 import matplotlib.pyplot as plt
 import pandas as pd
 import tiktoken
 import torch
-from torch.utils.data import Dataset, DataLoader
-
 from gpt_download import download_and_load_gpt2
 from previous_chapters import GPTModel, load_weights_into_gpt
+from torch.utils.data import DataLoader, Dataset
 
 
-def download_and_unzip_spam_data(url, zip_path, extracted_path, data_file_path, test_mode=False):
+def download_and_unzip_spam_data(
+    url, zip_path, extracted_path, data_file_path, test_mode=False
+):
     if data_file_path.exists():
         print(f"{data_file_path} already exists. Skipping download and extraction.")
         return
@@ -32,9 +33,11 @@ def download_and_unzip_spam_data(url, zip_path, extracted_path, data_file_path, 
         for attempt in range(max_retries):
             try:
                 # Downloading the file
-                with urllib.request.urlopen(url, timeout=10) as response:
-                    with open(zip_path, "wb") as out_file:
-                        out_file.write(response.read())
+                with (
+                    urllib.request.urlopen(url, timeout=10) as response,
+                    open(zip_path, "wb") as out_file,
+                ):
+                    out_file.write(response.read())
                 break  # if download is successful, break out of the loop
             except urllib.error.URLError as e:
                 print(f"Attempt {attempt + 1} failed: {e}")
@@ -46,13 +49,15 @@ def download_and_unzip_spam_data(url, zip_path, extracted_path, data_file_path, 
 
     else:  # Code as it appears in the chapter
         # Downloading the file
-        with urllib.request.urlopen(url) as response:
-            with open(zip_path, "wb") as out_file:
-                out_file.write(response.read())
+        with (
+            urllib.request.urlopen(url, timeout=60) as response,
+            open(zip_path, "wb") as out_file,
+        ):
+            out_file.write(response.read())
 
     # Unzipping the file
     with zipfile.ZipFile(zip_path, "r") as zip_ref:
-        zip_ref.extractall(extracted_path)
+        zip_ref.extract("SMSSpamCollection", extracted_path)
 
     # Add .tsv file extension
     original_file_path = Path(extracted_path) / "SMSSpamCollection"
@@ -94,9 +99,7 @@ class SpamDataset(Dataset):
         self.data = pd.read_csv(csv_file)
 
         # Pre-tokenize texts
-        self.encoded_texts = [
-            tokenizer.encode(text) for text in self.data["Text"]
-        ]
+        self.encoded_texts = [tokenizer.encode(text) for text in self.data["Text"]]
 
         if max_length is None:
             self.max_length = self._longest_encoded_length()
@@ -104,8 +107,7 @@ class SpamDataset(Dataset):
             self.max_length = max_length
             # Truncate sequences if they are longer than max_length
             self.encoded_texts = [
-                encoded_text[:self.max_length]
-                for encoded_text in self.encoded_texts
+                encoded_text[: self.max_length] for encoded_text in self.encoded_texts
             ]
 
         # Pad sequences to the longest sequence
@@ -119,7 +121,7 @@ class SpamDataset(Dataset):
         label = self.data.iloc[index]["Label"]
         return (
             torch.tensor(encoded, dtype=torch.long),
-            torch.tensor(label, dtype=torch.long)
+            torch.tensor(label, dtype=torch.long),
         )
 
     def __len__(self):
@@ -129,8 +131,7 @@ class SpamDataset(Dataset):
         max_length = 0
         for encoded_text in self.encoded_texts:
             encoded_length = len(encoded_text)
-            if encoded_length > max_length:
-                max_length = encoded_length
+            max_length = max(max_length, encoded_length)
         return max_length
 
 
@@ -165,7 +166,7 @@ def calc_loss_batch(input_batch, target_batch, model, device):
 
 
 def calc_loss_loader(data_loader, model, device, num_batches=None):
-    total_loss = 0.
+    total_loss = 0.0
     if len(data_loader) == 0:
         return float("nan")
     elif num_batches is None:
@@ -184,14 +185,25 @@ def calc_loss_loader(data_loader, model, device, num_batches=None):
 def evaluate_model(model, train_loader, val_loader, device, eval_iter):
     model.eval()
     with torch.no_grad():
-        train_loss = calc_loss_loader(train_loader, model, device, num_batches=eval_iter)
+        train_loss = calc_loss_loader(
+            train_loader, model, device, num_batches=eval_iter
+        )
         val_loss = calc_loss_loader(val_loader, model, device, num_batches=eval_iter)
     model.train()
     return train_loss, val_loss
 
 
-def train_classifier_simple(model, train_loader, val_loader, optimizer, device, num_epochs,
-                            eval_freq, eval_iter, tokenizer):
+def train_classifier_simple(
+    model,
+    train_loader,
+    val_loader,
+    optimizer,
+    device,
+    num_epochs,
+    eval_freq,
+    eval_iter,
+    tokenizer,
+):
     # Initialize lists to track losses and tokens seen
     train_losses, val_losses, train_accs, val_accs = [], [], [], []
     examples_seen, global_step = 0, -1
@@ -205,23 +217,32 @@ def train_classifier_simple(model, train_loader, val_loader, optimizer, device, 
             loss = calc_loss_batch(input_batch, target_batch, model, device)
             loss.backward()  # Calculate loss gradients
             optimizer.step()  # Update model weights using loss gradients
-            examples_seen += input_batch.shape[0]  # New: track examples instead of tokens
+            examples_seen += input_batch.shape[
+                0
+            ]  # New: track examples instead of tokens
             global_step += 1
 
             # Optional evaluation step
             if global_step % eval_freq == 0:
                 train_loss, val_loss = evaluate_model(
-                    model, train_loader, val_loader, device, eval_iter)
+                    model, train_loader, val_loader, device, eval_iter
+                )
                 train_losses.append(train_loss)
                 val_losses.append(val_loss)
-                print(f"Ep {epoch+1} (Step {global_step:06d}): "
-                      f"Train loss {train_loss:.3f}, Val loss {val_loss:.3f}")
+                print(
+                    f"Ep {epoch + 1} (Step {global_step:06d}): "
+                    f"Train loss {train_loss:.3f}, Val loss {val_loss:.3f}"
+                )
 
         # Calculate accuracy after each epoch
-        train_accuracy = calc_accuracy_loader(train_loader, model, device, num_batches=eval_iter)
-        val_accuracy = calc_accuracy_loader(val_loader, model, device, num_batches=eval_iter)
-        print(f"Training accuracy: {train_accuracy*100:.2f}% | ", end="")
-        print(f"Validation accuracy: {val_accuracy*100:.2f}%")
+        train_accuracy = calc_accuracy_loader(
+            train_loader, model, device, num_batches=eval_iter
+        )
+        val_accuracy = calc_accuracy_loader(
+            val_loader, model, device, num_batches=eval_iter
+        )
+        print(f"Training accuracy: {train_accuracy * 100:.2f}% | ", end="")
+        print(f"Validation accuracy: {val_accuracy * 100:.2f}%")
         train_accs.append(train_accuracy)
         val_accs.append(val_accuracy)
 
@@ -249,7 +270,6 @@ def plot_values(epochs_seen, examples_seen, train_values, val_values, label="los
 
 
 if __name__ == "__main__":
-
     import argparse
 
     parser = argparse.ArgumentParser(
@@ -259,8 +279,10 @@ if __name__ == "__main__":
         "--test_mode",
         default=False,
         action="store_true",
-        help=("This flag runs the model in test mode for internal testing purposes. "
-              "Otherwise, it runs the model as it is used in the chapter (recommended).")
+        help=(
+            "This flag runs the model in test mode for internal testing purposes. "
+            "Otherwise, it runs the model as it is used in the chapter (recommended)."
+        ),
     )
     args = parser.parse_args()
 
@@ -273,7 +295,9 @@ if __name__ == "__main__":
     extracted_path = "sms_spam_collection"
     data_file_path = Path(extracted_path) / "SMSSpamCollection.tsv"
 
-    download_and_unzip_spam_data(url, zip_path, extracted_path, data_file_path, test_mode=args.test_mode)
+    download_and_unzip_spam_data(
+        url, zip_path, extracted_path, data_file_path, test_mode=args.test_mode
+    )
     df = pd.read_csv(data_file_path, sep="\t", header=None, names=["Label", "Text"])
     balanced_df = create_balanced_dataset(df)
     balanced_df["Label"] = balanced_df["Label"].map({"ham": 0, "spam": 1})
@@ -289,21 +313,17 @@ if __name__ == "__main__":
     tokenizer = tiktoken.get_encoding("gpt2")
 
     train_dataset = SpamDataset(
-        csv_file="train.csv",
-        max_length=None,
-        tokenizer=tokenizer
+        csv_file="train.csv", max_length=None, tokenizer=tokenizer
     )
 
     val_dataset = SpamDataset(
         csv_file="validation.csv",
         max_length=train_dataset.max_length,
-        tokenizer=tokenizer
+        tokenizer=tokenizer,
     )
 
     test_dataset = SpamDataset(
-        csv_file="test.csv",
-        max_length=train_dataset.max_length,
-        tokenizer=tokenizer
+        csv_file="test.csv", max_length=train_dataset.max_length, tokenizer=tokenizer
     )
 
     num_workers = 0
@@ -346,7 +366,7 @@ if __name__ == "__main__":
             "qkv_bias": False,
             "emb_dim": 12,
             "n_layers": 1,
-            "n_heads": 2
+            "n_heads": 2,
         }
         model = GPTModel(BASE_CONFIG)
         model.eval()
@@ -358,10 +378,10 @@ if __name__ == "__main__":
         INPUT_PROMPT = "Every effort moves"
 
         BASE_CONFIG = {
-            "vocab_size": 50257,     # Vocabulary size
+            "vocab_size": 50257,  # Vocabulary size
             "context_length": 1024,  # Context length
-            "drop_rate": 0.0,        # Dropout rate
-            "qkv_bias": True         # Query-key-value bias
+            "drop_rate": 0.0,  # Dropout rate
+            "qkv_bias": True,  # Query-key-value bias
         }
 
         model_configs = {
@@ -380,7 +400,9 @@ if __name__ == "__main__":
         )
 
         model_size = CHOOSE_MODEL.split(" ")[-1].lstrip("(").rstrip(")")
-        settings, params = download_and_load_gpt2(model_size=model_size, models_dir="gpt2")
+        settings, params = download_and_load_gpt2(
+            model_size=model_size, models_dir="gpt2"
+        )
 
         model = GPTModel(BASE_CONFIG)
         load_weights_into_gpt(model, params)
@@ -396,7 +418,9 @@ if __name__ == "__main__":
     torch.manual_seed(123)
 
     num_classes = 2
-    model.out_head = torch.nn.Linear(in_features=BASE_CONFIG["emb_dim"], out_features=num_classes)
+    model.out_head = torch.nn.Linear(
+        in_features=BASE_CONFIG["emb_dim"], out_features=num_classes
+    )
     model.to(device)
 
     for param in model.trf_blocks[-1].parameters():
@@ -415,10 +439,18 @@ if __name__ == "__main__":
     optimizer = torch.optim.AdamW(model.parameters(), lr=5e-5, weight_decay=0.1)
 
     num_epochs = 5
-    train_losses, val_losses, train_accs, val_accs, examples_seen = train_classifier_simple(
-        model, train_loader, val_loader, optimizer, device,
-        num_epochs=num_epochs, eval_freq=50, eval_iter=5,
-        tokenizer=tokenizer
+    train_losses, val_losses, train_accs, val_accs, examples_seen = (
+        train_classifier_simple(
+            model,
+            train_loader,
+            val_loader,
+            optimizer,
+            device,
+            num_epochs=num_epochs,
+            eval_freq=50,
+            eval_iter=5,
+            tokenizer=tokenizer,
+        )
     )
 
     end_time = time.time()
@@ -437,4 +469,6 @@ if __name__ == "__main__":
     # accuracy plot
     epochs_tensor = torch.linspace(0, num_epochs, len(train_accs))
     examples_seen_tensor = torch.linspace(0, examples_seen, len(train_accs))
-    plot_values(epochs_tensor, examples_seen_tensor, train_accs, val_accs, label="accuracy")
+    plot_values(
+        epochs_tensor, examples_seen_tensor, train_accs, val_accs, label="accuracy"
+    )

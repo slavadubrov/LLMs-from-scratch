@@ -5,15 +5,19 @@
 
 # File for internal use (unit tests)
 
-import io
-import os
-import sys
-import types
+import ast
+from pathlib import Path
+
+import llama2_components
+import llama3_rope
 import nbformat
-from typing import Optional, Tuple
-import torch
 import pytest
-from transformers.models.llama.modeling_llama import LlamaRotaryEmbedding, apply_rotary_pos_emb
+import torch
+from transformers import LlamaConfig
+from transformers.models.llama.modeling_llama import (
+    LlamaRotaryEmbedding,
+    apply_rotary_pos_emb,
+)
 
 
 # LitGPT code from https://github.com/Lightning-AI/litgpt/blob/main/litgpt/model.py
@@ -21,11 +25,11 @@ from transformers.models.llama.modeling_llama import LlamaRotaryEmbedding, apply
 def litgpt_build_rope_cache(
     seq_len: int,
     n_elem: int,
-    device: Optional[torch.device] = None,
+    device: torch.device | None = None,
     base: int = 10000,
     condense_ratio: int = 1,
-    extra_config: Optional[dict] = None,
-) -> Tuple[torch.Tensor, torch.Tensor]:
+    extra_config: dict | None = None,
+) -> tuple[torch.Tensor, torch.Tensor]:
     """
     Enhanced Transformer with Rotary Position Embedding.
 
@@ -70,10 +74,12 @@ def litgpt_build_rope_cache(
 
 # LitGPT code from https://github.com/Lightning-AI/litgpt/blob/main/litgpt/model.py
 # LitGPT is licensed under Apache v2: https://github.com/Lightning-AI/litgpt/blob/main/LICENSE
-def litgpt_apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+def litgpt_apply_rope(
+    x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor
+) -> torch.Tensor:
     head_size = x.size(-1)
     x1 = x[..., : head_size // 2]  # (B, nh, T, hs/2)
-    x2 = x[..., head_size // 2:]  # (B, nh, T, hs/2)
+    x2 = x[..., head_size // 2 :]  # (B, nh, T, hs/2)
     rotated = torch.cat((-x2, x1), dim=-1)  # (B, nh, T, hs)
     if cos.dim() > 1:
         # batch dimensions must align
@@ -88,45 +94,25 @@ def litgpt_apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> 
 
 @pytest.fixture(scope="module")
 def notebook():
-    def import_definitions_from_notebook(notebooks):
-        imported_modules = {}
-
-        for fullname, names in notebooks.items():
-            # Get the directory of the current test file
-            current_dir = os.path.dirname(__file__)
-            path = os.path.join(current_dir, "..", fullname + ".ipynb")
-            path = os.path.normpath(path)
-
-            # Load the notebook
-            if not os.path.exists(path):
-                raise FileNotFoundError(f"Notebook file not found at: {path}")
-
-            with io.open(path, "r", encoding="utf-8") as f:
-                nb = nbformat.read(f, as_version=4)
-
-            # Create a module to store the imported functions and classes
-            mod = types.ModuleType(fullname)
-            sys.modules[fullname] = mod
-
-            # Go through the notebook cells and only execute function or class definitions
-            for cell in nb.cells:
-                if cell.cell_type == "code":
-                    cell_code = cell.source
-                    for name in names:
-                        # Check for function or class definitions
-                        if f"def {name}" in cell_code or f"class {name}" in cell_code:
-                            exec(cell_code, mod.__dict__)
-
-            imported_modules[fullname] = mod
-
-        return imported_modules
-
-    notebooks = {
-        "converting-gpt-to-llama2": ["SiLU", "RMSNorm", "precompute_rope_params", "compute_rope"],
-        "converting-llama2-to-llama3": ["precompute_rope_params"]
+    # Verify the lesson still matches the imported definitions without running its cells.
+    modules = {
+        "converting-gpt-to-llama2": llama2_components,
+        "converting-llama2-to-llama3": llama3_rope,
     }
-
-    return import_definitions_from_notebook(notebooks)
+    for name, module in modules.items():
+        path = Path(__file__).parents[1] / f"{name}.ipynb"
+        cells = nbformat.read(path, as_version=4).cells
+        definitions = {
+            node.name: ast.dump(node)
+            for cell in cells
+            if cell.cell_type == "code"
+            for node in ast.parse(cell.source).body
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef))
+        }
+        for node in ast.parse(Path(module.__file__).read_text()).body:
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
+                assert definitions[node.name] == ast.dump(node)
+    return modules
 
 
 @pytest.fixture(autouse=True)
@@ -145,7 +131,9 @@ def test_rope_llama2(notebook):
     head_dim = 16
 
     # Instantiate RoPE parameters
-    cos, sin = this_nb.precompute_rope_params(head_dim=head_dim, context_length=context_len)
+    cos, sin = this_nb.precompute_rope_params(
+        head_dim=head_dim, context_length=context_len
+    )
 
     # Dummy query and key tensors
     queries = torch.randn(batch_size, num_heads, context_len, head_dim)
@@ -157,20 +145,27 @@ def test_rope_llama2(notebook):
 
     # Generate reference RoPE via HF
     rot_emb = LlamaRotaryEmbedding(
-        dim=head_dim,
-        max_position_embeddings=context_len,
-        base=10_000
+        config=LlamaConfig(
+            hidden_size=head_dim * num_heads,
+            num_attention_heads=num_heads,
+            max_position_embeddings=context_len,
+            rope_theta=10_000,
+        )
     )
     position_ids = torch.arange(context_len, dtype=torch.long).unsqueeze(0)
     ref_cos, ref_sin = rot_emb(queries, position_ids)
-    ref_queries_rot, ref_keys_rot = apply_rotary_pos_emb(queries, keys, ref_cos, ref_sin)
+    ref_queries_rot, ref_keys_rot = apply_rotary_pos_emb(
+        queries, keys, ref_cos, ref_sin
+    )
     torch.testing.assert_close(sin, ref_sin.squeeze(0))
     torch.testing.assert_close(cos, ref_cos.squeeze(0))
     torch.testing.assert_close(keys_rot, ref_keys_rot)
     torch.testing.assert_close(queries_rot, ref_queries_rot)
 
     # Generate reference RoPE via LitGPT
-    litgpt_cos, litgpt_sin = litgpt_build_rope_cache(context_len, n_elem=head_dim, base=10_000)
+    litgpt_cos, litgpt_sin = litgpt_build_rope_cache(
+        context_len, n_elem=head_dim, base=10_000
+    )
     litgpt_queries_rot = litgpt_apply_rope(queries, litgpt_cos, litgpt_sin)
     litgpt_keys_rot = litgpt_apply_rope(keys, litgpt_cos, litgpt_sin)
 
@@ -194,9 +189,7 @@ def test_rope_llama3(notebook):
 
     # Instantiate RoPE parameters
     cos, sin = nb2.precompute_rope_params(
-        head_dim=head_dim,
-        context_length=context_len,
-        theta_base=theta_base
+        head_dim=head_dim, context_length=context_len, theta_base=theta_base
     )
 
     # Dummy query and key tensors
@@ -210,14 +203,19 @@ def test_rope_llama3(notebook):
 
     # Generate reference RoPE via HF
     rot_emb = LlamaRotaryEmbedding(
-        dim=head_dim,
-        max_position_embeddings=context_len,
-        base=theta_base
+        config=LlamaConfig(
+            hidden_size=head_dim * num_heads,
+            num_attention_heads=num_heads,
+            max_position_embeddings=context_len,
+            rope_theta=theta_base,
+        )
     )
 
     position_ids = torch.arange(context_len, dtype=torch.long).unsqueeze(0)
     ref_cos, ref_sin = rot_emb(queries, position_ids)
-    ref_queries_rot, ref_keys_rot = apply_rotary_pos_emb(queries, keys, ref_cos, ref_sin)
+    ref_queries_rot, ref_keys_rot = apply_rotary_pos_emb(
+        queries, keys, ref_cos, ref_sin
+    )
 
     torch.testing.assert_close(sin, ref_sin.squeeze(0))
     torch.testing.assert_close(cos, ref_cos.squeeze(0))
@@ -225,7 +223,9 @@ def test_rope_llama3(notebook):
     torch.testing.assert_close(queries_rot, ref_queries_rot)
 
     # Generate reference RoPE via LitGPT
-    litgpt_cos, litgpt_sin = litgpt_build_rope_cache(context_len, n_elem=head_dim, base=theta_base)
+    litgpt_cos, litgpt_sin = litgpt_build_rope_cache(
+        context_len, n_elem=head_dim, base=theta_base
+    )
     litgpt_queries_rot = litgpt_apply_rope(queries, litgpt_cos, litgpt_sin)
     litgpt_keys_rot = litgpt_apply_rope(keys, litgpt_cos, litgpt_sin)
 
@@ -277,25 +277,23 @@ def test_rope_llama3_12(notebook):
         "low_freq_factor": 1.0,
         "high_freq_factor": 4.0,
         "original_max_position_embeddings": 8192,
-        "rope_type": "llama3"
+        "rope_type": "llama3",
     }
 
-    class RoPEConfig:
-        rope_type = "llama3"
-        rope_scaling = hf_rope_params
-        factor = 1.0
-        dim: int = head_dim
-        rope_theta = 500_000
-        max_position_embeddings: int = 8192
-        hidden_size = head_dim * num_heads
-        num_attention_heads = num_heads
-
-    config = RoPEConfig()
+    config = LlamaConfig(
+        hidden_size=head_dim * num_heads,
+        num_attention_heads=num_heads,
+        max_position_embeddings=context_len,
+        rope_theta=rope_theta,
+        rope_scaling=hf_rope_params,
+    )
 
     rot_emb = LlamaRotaryEmbedding(config=config)
     position_ids = torch.arange(context_len, dtype=torch.long).unsqueeze(0)
     ref_cos, ref_sin = rot_emb(queries, position_ids)
-    ref_queries_rot, ref_keys_rot = apply_rotary_pos_emb(queries, keys, ref_cos, ref_sin)
+    ref_queries_rot, ref_keys_rot = apply_rotary_pos_emb(
+        queries, keys, ref_cos, ref_sin
+    )
 
     torch.testing.assert_close(sin, ref_sin.squeeze(0))
     torch.testing.assert_close(cos, ref_cos.squeeze(0))
@@ -307,14 +305,11 @@ def test_rope_llama3_12(notebook):
         "factor": 8.0,
         "low_freq_factor": 1.0,
         "high_freq_factor": 4.0,
-        "original_max_seq_len": 8192
+        "original_max_seq_len": 8192,
     }
 
     litgpt_cos, litgpt_sin = litgpt_build_rope_cache(
-        context_len,
-        n_elem=head_dim,
-        base=rope_theta,
-        extra_config=litgpt_rope_config
+        context_len, n_elem=head_dim, base=rope_theta, extra_config=litgpt_rope_config
     )
     litgpt_queries_rot = litgpt_apply_rope(queries, litgpt_cos, litgpt_sin)
     litgpt_keys_rot = litgpt_apply_rope(keys, litgpt_cos, litgpt_sin)
@@ -334,7 +329,9 @@ def test_silu(notebook):
 @pytest.mark.skipif(torch.__version__ < "2.4", reason="Requires PyTorch 2.4 or newer")
 def test_rmsnorm(notebook):
     example_batch = torch.randn(2, 3, 4)
-    rms_norm = notebook["converting-gpt-to-llama2"].RMSNorm(emb_dim=example_batch.shape[-1], eps=1e-5)
+    rms_norm = notebook["converting-gpt-to-llama2"].RMSNorm(
+        emb_dim=example_batch.shape[-1], eps=1e-5
+    )
     rmsnorm_pytorch = torch.nn.RMSNorm(example_batch.shape[-1], eps=1e-5)
 
     assert torch.allclose(rms_norm(example_batch), rmsnorm_pytorch(example_batch))
