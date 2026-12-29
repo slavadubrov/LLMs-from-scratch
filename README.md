@@ -1,18 +1,5 @@
 # Build a Large Language Model (From Scratch)
 
-![Learn how a language model generates text. Token IDs, transformer, generation.](docs/workflow.svg)
-
-With [uv](https://docs.astral.sh/uv/) and Make, run these commands from the repository root. Python 3.14 is the default. The local check covers the Python examples. Some notebooks need additional packages and model files.
-
-```sh
-make setup
-make test
-```
-
-The lockfile temporarily pins Pillow to an [upstream fix](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08). Building it from source requires Git, a C compiler and the libjpeg and zlib development headers.
-
-For optional interfaces and example tests, run `uv sync --locked --extra examples`. Chapters that read the TensorFlow checkpoint format use `uv sync --locked --python 3.12 --extra checkpoints`. The external Gutenberg corpus checkout and model downloads are separate.
-
 This repository contains the code for developing, pretraining, and finetuning a GPT-like LLM and is the official code repository for the book [Build a Large Language Model (From Scratch)](https://amzn.to/4fqvn0D).
 
 <br>

@@ -5,9 +5,9 @@
 
 # File for internal use (unit tests)
 
+from pathlib import Path
 import os
 import subprocess
-from pathlib import Path
 
 
 def test_pretraining():
@@ -21,14 +21,12 @@ def test_pretraining():
 
     os.makedirs(folder_path, exist_ok=True)
 
-    with open(folder_path / file_name, "w") as file:
+    with open(folder_path/file_name, "w") as file:
         file.write(content)
 
     result = subprocess.run(
         ["python", "pretraining_simple.py", "--debug", "true"],
-        check=True,
-        capture_output=True,
-        text=True,
+        capture_output=True, text=True
     )
     print(result.stdout)
     assert "Maximum GPU memory allocated" in result.stdout

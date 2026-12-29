@@ -106,7 +106,6 @@ ch0?/0?_user_interface/.chainlit/
 ch0?/0?_user_interface/chainlit.md
 ch0?/0?_user_interface/.files
 *.lock
-!/uv.lock
 
 # Temporary OS-related files
 .DS_Store
