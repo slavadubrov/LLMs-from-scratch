@@ -1,6 +1,7 @@
 # Build a Large Language Model (From Scratch)
 
-![Learn how a language model generates text. Token IDs, transformer, generation.](docs/workflow.svg)
+> [!NOTE]
+> This is a copy of [rasbt/LLMs-from-scratch](https://github.com/rasbt/LLMs-from-scratch) from November 2024. The original has newer chapters and fixes, so use it to follow the book. This copy adds a setup with uv for Python 3.12 to 3.14, a Makefile and a test of the download code.
 
 With [uv](https://docs.astral.sh/uv/) and Make, run these commands from the repository root. Python 3.14 is the default. The local check covers the Python examples. Some notebooks need additional packages and model files.
 
